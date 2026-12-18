@@ -69,6 +69,7 @@ monitoring:
   batch_size: 100
   monitor_features: ['velocity_north_std', 'velocity_east_std', 'velocity_down_std', 'roll_std', 'pitch_std', 'yaw_std']
   drift_z_threshold: 2.0    # batch mean this many training standard deviations away: drift alert
+  f1_drop: 0.20             # alert if a labeled batch with turns falls this far below the served model's validation F1
   severe_z_threshold: 3.0   # severe drift: the drift handler retrains
   retrain_cooldown_batches: 2   # batches to wait between retraining attempts
   holdout_batches: 2            # newest labeled batches, kept out of retraining to compare candidate and champion
