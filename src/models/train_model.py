@@ -53,9 +53,10 @@ def main(argv=None):
         from src.utils.registry import set_champion, setup_mlflow
         set_champion(setup_mlflow(), summary['model_version'])
         logger.info(f"Version {summary['model_version']} is now the champion")
+    metrics = summary["test_metrics"]
+    score = f"test F1 {metrics['f1']:.3f}, accuracy {metrics['accuracy']:.3f}" if metrics else "test F1 unavailable"
     print(f"Registered {summary['model_name']} version {summary['model_version']}: "
-          f"test F1 {summary['test_metrics']['f1']:.3f}, accuracy {summary['test_metrics']['accuracy']:.3f} "
-          f"({summary['test_size']} windows from the end of the drive)")
+          f"{score} ({summary['test_size']} windows from the end of the drive)")
     return summary
 
 
