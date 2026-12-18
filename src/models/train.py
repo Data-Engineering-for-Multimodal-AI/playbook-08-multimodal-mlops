@@ -27,6 +27,11 @@ def load_dataset(features_path: str, labels_path: str) -> Tuple[np.ndarray, np.n
     Returns:
         Tuple of (X, y) for model training
     """
+    X, y, _ = _load_dataset_with_timestamps(features_path, labels_path)
+    return X, y
+
+
+def _load_dataset_with_timestamps(features_path: str, labels_path: str):
     logger.info(f"Loading features from {features_path}")
     features_df = pd.read_parquet(features_path)
 
@@ -41,7 +46,7 @@ def load_dataset(features_path: str, labels_path: str) -> Tuple[np.ndarray, np.n
     y = np.array(merged_df['label'])
 
     logger.info(f"Loaded dataset with {X.shape[0]} samples and {X.shape[1]} features")
-    return X, y
+    return X, y, merged_df["timestamp"]
 
 
 def chronological_split(n: int, test_size: float, val_size: float) -> Tuple[slice, slice, slice]:
@@ -90,6 +95,14 @@ def classification_metrics(model, X: np.ndarray, y: np.ndarray) -> Dict[str, flo
     if len(np.unique(y)) == 2:
         metrics['roc_auc'] = roc_auc_score(y, model.predict_proba(X)[:, 1])
     return {k: float(v) for k, v in metrics.items()}
+
+
+def _heldout_test_metrics(model, X, y, timestamps, recent_monitor):
+    """Score original test windows not used for production retraining."""
+    if "timestamp" not in recent_monitor or recent_monitor["timestamp"].isna().any():
+        return {}, 0
+    unseen = ~timestamps.isin(recent_monitor["timestamp"]).to_numpy()
+    return classification_metrics(model, X[unseen], y[unseen]), int(unseen.sum())
 
 
 def save_reference_stats(monitor_df: pd.DataFrame, version: int) -> str:
@@ -157,7 +170,7 @@ def train_model(features_path: Optional[str] = None,
     random_seed = get_param('pipeline.random_seed')
 
     # Load dataset and split by time
-    X, y = load_dataset(features_path, labels_path)
+    X, y, timestamps = _load_dataset_with_timestamps(features_path, labels_path)
     train, val, test = chronological_split(len(y), get_param('pipeline.test_size'),
                                            get_param('pipeline.validation_size'))
     X_train, y_train = X[train], y[train]
@@ -196,6 +209,15 @@ def train_model(features_path: Optional[str] = None,
         train_metrics = classification_metrics(model, X_train, y_train)
         val_metrics = classification_metrics(model, X[val], y[val])
         test_metrics = classification_metrics(model, X[test], y[test])
+        test_size = len(y[test])
+        inclusive_f1 = None
+        if recent_data is not None:
+            inclusive_f1 = test_metrics.get("f1")
+            test_metrics, test_size = _heldout_test_metrics(
+                model, X[test], y[test], timestamps.iloc[test], recent_data["monitor"]
+            )
+            if inclusive_f1 is not None:
+                mlflow.log_metrics({"test_f1_including_recent": inclusive_f1})
         for prefix, metrics in [('train', train_metrics), ('val', val_metrics), ('test', test_metrics)]:
             mlflow.log_metrics({f"{prefix}_{k}": v for k, v in metrics.items()})
 
@@ -237,19 +259,25 @@ def train_model(features_path: Optional[str] = None,
             'test_metrics': test_metrics,
             'train_size': int(len(y_train)),
             'val_size': int(val.stop - val.start),
-            'test_size': int(test.stop - test.start),
+            'test_size': test_size,
             'feature_size': int(X.shape[1]),
             'positive_rate': float(y.mean()),
             'timestamp': int(time.time() * 1000)
         }
+
+        if inclusive_f1 is not None:
+            summary["test_f1_including_recent"] = inclusive_f1
 
         summary_path = os.path.join(output_path, "training_summary.json")
         with open(summary_path, 'w') as f:
             json.dump(summary, f, indent=2)
         mlflow.log_artifact(summary_path)
 
-        logger.info(f"Model training complete. Test accuracy: {test_metrics['accuracy']:.4f}, "
-                    f"F1: {test_metrics['f1']:.4f}")
+        if test_metrics:
+            logger.info(f"Model training complete. Test accuracy: {test_metrics['accuracy']:.4f}, "
+                        f"F1: {test_metrics['f1']:.4f}")
+        else:
+            logger.warning("Model training complete, but no verified held-out test score is available")
         logger.info(f"Model saved to {model_path} and registered as version {version}")
 
         return summary

@@ -27,8 +27,9 @@ def main():
         recent = int(float(run.data.params.get("num_recent_samples", 0)))
         source = "the drive" if not recent else f"the drive + {recent} production windows"
         f1 = run.data.metrics.get("test_f1")
+        f1_display = "n/a" if f1 is None else f"{f1:.3f}"
         mark = "  <- champion" if int(v.version) == champion else ""
-        print(f"{'v' + str(v.version):>7}  {source:34} {f1:>7.3f}  {run.info.run_name:24}{mark}")
+        print(f"{'v' + str(v.version):>7}  {source:34} {f1_display:>7}  {run.info.run_name:24}{mark}")
 
 
 if __name__ == "__main__":

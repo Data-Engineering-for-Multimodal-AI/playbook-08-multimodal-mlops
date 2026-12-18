@@ -64,6 +64,8 @@ version  trained on                         test F1  run
 
 The run names end in a timestamp, so yours differ. To browse the runs, parameters and metrics: `uv run mlflow ui --backend-store-uri sqlite:///experiments/mlflow.db`, then http://127.0.0.1:5000.
 
+For retrained versions, `test F1` now excludes test windows already used for retraining, matched by timestamp. The original full-period F1 remains in MLflow as `test_f1_including_recent`.
+
 **4. Ask the model.** Starts the model API on port 8000 (`uvicorn src.serve.api:app`). Leave it running.
 
 ```bash

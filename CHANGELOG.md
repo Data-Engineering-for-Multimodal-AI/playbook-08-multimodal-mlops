@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Retraining logs `test_f1` for unseen test windows only. `test_f1_including_recent` retains the score on the full test period.
+
 ## v1.1.0 (2026-11-26)
 
 Nothing the book shows has changed.
