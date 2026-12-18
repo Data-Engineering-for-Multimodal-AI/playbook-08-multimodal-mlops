@@ -100,7 +100,7 @@ def scan(folder):
     problems = []
     missing = [c for c in REQUIRED if c not in df.columns]
     if missing:
-        problems.append(f"{rel}: missing column(s) {', '.join(missing)} (the loader would fill them with empty values)")
+        problems.append(f"{rel}: missing column(s) {', '.join(missing)}")
         return path, {}, problems
     if len(df) < 2:
         return path, {}, problems + [f"{rel}: {len(df)} rows"]
